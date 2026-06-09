@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simple Integration Calculator</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/mathjs/11.8.0/math.js"></script>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: #f5f7fb;
+            color: #333;
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            justify-content: center;
+        }
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 12px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.08);
+            width: 100%;
+            max-width: 900px;
+        }
+        h1 {
+            text-align: center;
+            color: #2c3e50;
+            margin-top: 0;
+        }
+        .calculator-layout {
+            display: grid;
+            grid-template-columns: 1fr 2fr;
+            gap: 30px;
+            margin-top: 20px;
+        }
+        @media (max-width: 768px) {
+            .calculator-layout {
+                grid-template-columns: 1fr;
+            }
+        }
+        .controls {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+        .input-group {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+        label {
+            font-weight: 600;
+            font-size: 0.9rem;
+            color: #555;
+        }
+        input {
+            padding: 10px;
+            border: 1px solid #ccc;
+            border-radius: 6px;
+            font-size: 1rem;
+        }
+        input:focus {
+            border-color: #3498db;
+            outline: none;
+        }
+        .result-box {
+            margin-top: 15px;
+            padding: 15px;
+            background-color: #e8f4fd;
+            border-left: 5px solid #3498db;
+            border-radius: 4px;
+        }
+        .result-title {
+            font-size: 0.85rem;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            color: #2980b9;
+            margin: 0 0 5px 0;
+        }
+        .result-value {
+            font-size: 1.5rem;
+            font-weight: bold;
+            color: #2c3e50;
+            margin: 0;
+        }
+        .error {
+            color: #e74c3c;
+            background-color: #fadbd8;
+            border-left: 5px solid #e74c3c;
+            padding: 10px;
+            border-radius: 4px;
+            font-size: 0.9rem;
+            display: none;
+        }
+        .canvas-container {
+            position: relative;
+            min-height: 350px;
+            background: #fafafa;
+            border: 1px solid #eee;
+            border-radius: 8px;
+            padding: 10px;
+        }
+        .hint {
+            font-size: 0.8rem;
+            color: #7f8c8d;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>Integration Calculator</h1>
+    
+    <div class="calculator-layout">
+        <div class="controls">
+            <div class="input-group">
+                <label for="function">Function $f(x)$</label>
+                <input type="text" id="function" value="x^2 - 2x + 1" placeholder="e.g., sin(x), x^2, exp(x)">
+                <span class="hint">Use standard math syntax: <code>x^2</code>, <code>sin(x)</code>, <code>sqrt(x)</code></span>
+            </div>
+            
+            <div class="input-group">
+                <label for="lowerBound">Lower Bound ($a$)</label>
+                <input type="number" id="lowerBound" value="0" step="any">
+            </div>
+            
+            <div class="input-group">
+                <label for="upperBound">Upper Bound ($b$)</label>
+                <input type="number" id="upperBound" value="3" step="any">
+            </div>
+
+            <div id="errorMessage" class="error"></div>
+
+            <div class="result-box">
+                <p class="result-title">Definite Integral Result</p>
+                <p class="result-value" id="result">0.0000</p>
+            </div>
+        </div>
+
+        <div class="canvas-container">
+            <canvas id="plotChart"></canvas>
+        </div>
+    </div>
+</div>
+
+<script>
+    let chart;
+
+    // Numerical integration using Simpson's Rule
+    function simpsonsRule(f, a, b, n = 1000) {
+        if (n % 2 !== 0) n++; // n must be even
+        const h = (b - a) / n;
+        let sum = f(a) + f(b);
+
+        for (let i = 1; i < n; i++) {
+            const x = a + i * h;
+            sum += i % 2 === 0 ? 2 * f(x) : 4 * f(x);
+        }
+        return (h / 3) * sum;
+    }
+
+    function calculateAndPlot() {
+        const errorDiv = document.getElementById('errorMessage');
+        errorDiv.style.display = 'none';
+
+        const exprString = document.getElementById('function').value;
+        const a = parseFloat(document.getElementById('lowerBound').value);
+        const b = parseFloat(document.getElementById('upperBound').value);
+
+        if (isNaN(a) || !isFinite(a) || isNaN(b) || !isFinite(b)) {
+            showError("Please enter valid numeric bounds.");
+            return;
+        }
+
+        try {
+            // Compile the expression using math.js
+            const compiledExpr = math.compile(exprString);
+            const f = (x) => compiledExpr.evaluate({ x: x });
+
+            // Test if the function evaluates properly
+            const testVal = f(a);
+            if (isNaN(testVal) || !isFinite(testVal)) {
+                throw new Error("Function is undefined or infinite at the bounds.");
+            }
+
+            // 1. Calculate Integral Value
+            const integralResult = simpsonsRule(f, a, b);
+            document.getElementById('result').innerText = isNaN(integralResult) ? "Undefined" : integralResult.toFixed(5);
+
+            // 2. Generate Data for Plotting
+            // We want to show a window slightly wider than the bounds [a, b] for context
+            const padding = Math.max(Math.abs(b - a) * 0.4, 1);
+            const viewMin = a - padding;
+            const viewMax = b + padding;
+            const steps = 200;
+            const stepSize = (viewMax - viewMin) / steps;
+
+            const mainLineData = [];
+            const shadedAreaData = [];
+
+            for (let i = 0; i <= steps; i++) {
+                const x = viewMin + i * stepSize;
+                try {
+                    const y = f(x);
+                    if (isFinite(y) && !isNaN(y)) {
+                        mainLineData.push({ x: x, y: y });
+                        
+                        // If within bounds, include in the shaded region
+                        if (x >= a && x <= b) {
+                            shadedAreaData.push({ x: x, y: y });
+                        }
+                    }
+                } catch(e) {}
+            }
+
+            // Ensure exact edges of the integral bounds are perfectly captured for shading
+            try {
+                shadedAreaData.unshift({ x: a, y: f(a) });
+                shadedAreaData.push({ x: b, y: f(b) });
+                // Sort to maintain chronological X graph order
+                shadedAreaData.sort((m, n) => m.x - n.x);
+            } catch(e){}
+
+            updateChart(mainLineData, shadedAreaData, a, b);
+
+        } catch (error) {
+            showError("Invalid function syntax. " + error.message);
+            document.getElementById('result').innerText = "Error";
+        }
+    }
+
+    function showError(msg) {
+        const errorDiv = document.getElementById('errorMessage');
+        errorDiv.innerText = msg;
+        errorDiv.style.display = 'block';
+    }
+
+    function updateChart(mainData, shadedData, a, b) {
+        const ctx = document.getElementById('plotChart').getContext('2d');
+
+        if (chart) {
+            chart.destroy();
+        }
+
+        chart = new Chart(ctx, {
+            type: 'line',
+            data: {
+                datasets: [
+                    {
+                        label: 'f(x)',
+                        data: mainData,
+                        borderColor: '#2980b9',
+                        borderWidth: 2,
+                        pointRadius: 0,
+                        fill: false,
+                        tension: 0.1
+                    },
+                    {
+                        label: 'Integrated Area',
+                        data: shadedData,
+                        backgroundColor: 'rgba(52, 152, 219, 0.3)',
+                        borderColor: 'transparent',
+                        pointRadius: 0,
+                        fill: 'origin', // Shading to the x-axis
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    x: {
+                        type: 'linear',
+                        position: 'bottom',
+                        title: { display: true, text: 'x' },
+                        grid: {
+                            color: (context) => context.tick.value === 0 ? '#333' : '#e0e0e0',
+                            lineWidth: (context) => context.tick.value === 0 ? 2 : 1
+                        }
+                    },
+                    y: {
+                        type: 'linear',
+                        title: { display: true, text: 'y' },
+                        grid: {
+                            color: (context) => context.tick.value === 0 ? '#333' : '#e0e0e0',
+                            lineWidth: (context) => context.tick.value === 0 ? 2 : 1
+                        }
+                    }
+                },
+                plugins: {
+                    legend: {
+                        labels: {
+                            filter: function(item) {
+                                return item.text !== 'Integrated Area'; // Clean up legend
+                            }
+                        }
+                    }
+                }
+            }
+        });
+    }
+
+    // Attach listeners to automatically calculate on typing/changing values
+    document.getElementById('function').addEventListener('input', calculateAndPlot);
+    document.getElementById('lowerBound').addEventListener('input', calculateAndPlot);
+    document.getElementById('upperBound').addEventListener('input', calculateAndPlot);
+
+    // Initial setup run
+    window.onload = calculateAndPlot;
+</script>
+
+</body>
+</html>
